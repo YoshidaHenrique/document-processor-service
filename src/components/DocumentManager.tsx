@@ -6,20 +6,24 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast';
 import { Trash2, Upload } from 'lucide-react';
+import { useSession } from '@/contexts/SessionContext';
 
-// Define a minimal interface for FileObject to resolve the type error
 interface FileObject {
   id: string;
   name: string;
 }
 
 const DocumentManager = () => {
+  const { user } = useSession();
   const [files, setFiles] = useState<FileObject[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
   const fetchFiles = async () => {
-    const { data, error } = await supabase.storage.from('documents').list();
+    if (!user) return;
+    const { data, error } = await supabase.storage.from('documents').list(user.id, {
+      limit: 100,
+    });
     if (error) {
       showError('Failed to fetch documents.');
       console.error('Error fetching files:', error);
@@ -29,8 +33,10 @@ const DocumentManager = () => {
   };
 
   useEffect(() => {
-    fetchFiles();
-  }, []);
+    if (user) {
+      fetchFiles();
+    }
+  }, [user]);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (event.target.files && event.target.files.length > 0) {
@@ -43,15 +49,20 @@ const DocumentManager = () => {
       showError('Please select a file first.');
       return;
     }
+    if (!user) {
+      showError('You must be logged in to upload files.');
+      return;
+    }
 
     setIsUploading(true);
     const toastId = showLoading('Uploading file...');
+    const filePath = `${user.id}/${selectedFile.name}`;
 
     const { error } = await supabase.storage
       .from('documents')
-      .upload(selectedFile.name, selectedFile, {
+      .upload(filePath, selectedFile, {
         cacheControl: '3600',
-        upsert: true, // Overwrite file if it exists
+        upsert: true,
       });
 
     dismissToast(toastId);
@@ -63,14 +74,16 @@ const DocumentManager = () => {
     } else {
       showSuccess('File uploaded successfully!');
       setSelectedFile(null);
-      // Refresh the file list
       fetchFiles();
     }
   };
 
   const handleDelete = async (fileName: string) => {
+    if (!user) return;
+    
     const toastId = showLoading('Deleting file...');
-    const { error } = await supabase.storage.from('documents').remove([fileName]);
+    const filePath = `${user.id}/${fileName}`;
+    const { error } = await supabase.storage.from('documents').remove([filePath]);
     
     dismissToast(toastId);
 
@@ -79,7 +92,6 @@ const DocumentManager = () => {
       console.error('Error deleting file:', error);
     } else {
       showSuccess('File deleted successfully.');
-      // Refresh the file list
       setFiles(files.filter(file => file.name !== fileName));
     }
   };
