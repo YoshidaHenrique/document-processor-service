@@ -3,6 +3,7 @@ import { useSession } from "@/contexts/SessionContext";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
+import DocumentManager from "@/components/DocumentManager";
 
 const Index = () => {
   const { user } = useSession();
@@ -18,15 +19,20 @@ const Index = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">Welcome!</h1>
-        <p className="text-xl text-gray-600 mb-8">
-          You are logged in as: {user?.email}
-        </p>
-        <Button onClick={handleLogout}>Sign Out</Button>
-      </div>
-      <div className="absolute bottom-0">
+    <div className="min-h-screen bg-gray-50 p-4 sm:p-6 lg:p-8">
+      <header className="flex justify-between items-center mb-8 max-w-5xl mx-auto">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">My Documents</h1>
+          <p className="text-gray-500">Welcome, {user?.email}</p>
+        </div>
+        <Button onClick={handleLogout} variant="outline">Sign Out</Button>
+      </header>
+      
+      <main className="max-w-5xl mx-auto">
+        <DocumentManager />
+      </main>
+
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
         <MadeWithDyad />
       </div>
     </div>
