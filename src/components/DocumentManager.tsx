@@ -96,6 +96,13 @@ const DocumentManager = () => {
     }
   };
 
+  const getFileUrl = (fileName: string) => {
+    if (!user) return '#';
+    const filePath = `${user.id}/${fileName}`;
+    const { data } = supabase.storage.from('documents').getPublicUrl(filePath);
+    return data.publicUrl;
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -124,7 +131,16 @@ const DocumentManager = () => {
               {files.length > 0 ? (
                 files.map((file) => (
                   <TableRow key={file.id}>
-                    <TableCell className="font-medium">{file.name}</TableCell>
+                    <TableCell className="font-medium">
+                      <a 
+                        href={getFileUrl(file.name)} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline"
+                      >
+                        {file.name}
+                      </a>
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" onClick={() => handleDelete(file.name)}>
                         <Trash2 className="h-4 w-4 text-red-500" />

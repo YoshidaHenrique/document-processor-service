@@ -1,4 +1,3 @@
-import { MadeWithDyad } from "@/components/made-with-dyad";
 import { useSession } from "@/contexts/SessionContext";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,10 +30,6 @@ const Index = () => {
       <main className="max-w-5xl mx-auto">
         <DocumentManager />
       </main>
-
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
-        <MadeWithDyad />
-      </div>
     </div>
   );
 };
