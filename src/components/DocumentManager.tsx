@@ -1,28 +1,35 @@
-import { useState, useEffect, ChangeEvent } from 'react';
+import { useState, useEffect, ChangeEvent, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast';
-import { Trash2, Upload } from 'lucide-react';
+import { Trash2, Upload, Search } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
+import type { FileObject } from '@supabase/supabase-js';
 
-interface FileObject {
-  id: string;
-  name: string;
-}
+const formatFileSize = (bytes: number, decimals = 2) => {
+  if (bytes === 0) return '0 Bytes';
+  const k = 1024;
+  const dm = decimals < 0 ? 0 : decimals;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+};
 
 const DocumentManager = () => {
   const { user } = useSession();
   const [files, setFiles] = useState<FileObject[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const fetchFiles = async () => {
     if (!user) return;
     const { data, error } = await supabase.storage.from('documents').list(user.id, {
       limit: 100,
+      sortBy: { column: 'created_at', order: 'desc' },
     });
     if (error) {
       showError('Failed to fetch documents.');
@@ -74,6 +81,9 @@ const DocumentManager = () => {
     } else {
       showSuccess('File uploaded successfully!');
       setSelectedFile(null);
+      // Clear file input
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      if(fileInput) fileInput.value = "";
       fetchFiles();
     }
   };
@@ -103,11 +113,17 @@ const DocumentManager = () => {
     return data.publicUrl;
   };
 
+  const filteredFiles = useMemo(() => {
+    return files.filter(file => 
+      file.name.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  }, [files, searchTerm]);
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Document Manager</CardTitle>
-        <CardDescription>Upload and manage your documents here.</CardDescription>
+        <CardDescription>Upload, search, and manage your documents here.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
@@ -118,18 +134,31 @@ const DocumentManager = () => {
           </Button>
         </div>
 
-        <h3 className="text-lg font-semibold mb-4">Uploaded Files</h3>
+        <div className="mb-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+            <Input 
+              placeholder="Search files..."
+              className="pl-10 w-full sm:w-1/2 lg:w-1/3"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        </div>
+
         <div className="border rounded-md">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>File Name</TableHead>
+                <TableHead>Date Added</TableHead>
+                <TableHead>Size</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {files.length > 0 ? (
-                files.map((file) => (
+              {filteredFiles.length > 0 ? (
+                filteredFiles.map((file) => (
                   <TableRow key={file.id}>
                     <TableCell className="font-medium">
                       <a 
@@ -141,6 +170,12 @@ const DocumentManager = () => {
                         {file.name}
                       </a>
                     </TableCell>
+                    <TableCell>
+                      {new Date(file.created_at).toLocaleDateString('pt-BR')}
+                    </TableCell>
+                    <TableCell>
+                      {file.metadata ? formatFileSize(file.metadata.size) : 'N/A'}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" onClick={() => handleDelete(file.name)}>
                         <Trash2 className="h-4 w-4 text-red-500" />
@@ -150,8 +185,8 @@ const DocumentManager = () => {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={2} className="text-center text-gray-500">
-                    No documents uploaded yet.
+                  <TableCell colSpan={4} className="text-center text-gray-500 h-24">
+                    {files.length > 0 ? 'No files match your search.' : 'No documents uploaded yet.'}
                   </TableCell>
                 </TableRow>
               )}
