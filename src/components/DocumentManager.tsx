@@ -62,29 +62,45 @@ const DocumentManager = () => {
     }
 
     setIsUploading(true);
-    const toastId = showLoading('Uploading file...');
+    const uploadToastId = showLoading('Uploading file...');
     const filePath = `${user.id}/${selectedFile.name}`;
 
-    const { error } = await supabase.storage
+    const { error: uploadError } = await supabase.storage
       .from('documents')
       .upload(filePath, selectedFile, {
         cacheControl: '3600',
         upsert: true,
       });
 
-    dismissToast(toastId);
-    setIsUploading(false);
-
-    if (error) {
-      showError(`Upload failed: ${error.message}`);
-      console.error('Error uploading file:', error);
+    dismissToast(uploadToastId);
+    
+    if (uploadError) {
+      setIsUploading(false);
+      showError(`Upload failed: ${uploadError.message}`);
+      console.error('Error uploading file:', uploadError);
     } else {
-      showSuccess('File uploaded successfully!');
+      showSuccess('File uploaded successfully! Now processing...');
+      fetchFiles();
+
+      // Invoke the edge function to process the document
+      const processToastId = showLoading('Processing document for AI...');
+      const { error: functionError } = await supabase.functions.invoke('process-document', {
+        body: { filePath, documentName: selectedFile.name },
+      });
+      
+      dismissToast(processToastId);
+      setIsUploading(false);
+
+      if (functionError) {
+        showError(`Processing failed: ${functionError.message}`);
+        console.error('Error invoking function:', functionError);
+      } else {
+        showSuccess('Document is ready for chat!');
+      }
+      
       setSelectedFile(null);
-      // Clear file input
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       if(fileInput) fileInput.value = "";
-      fetchFiles();
     }
   };
 
@@ -130,7 +146,7 @@ const DocumentManager = () => {
           <Input type="file" onChange={handleFileChange} className="max-w-xs" />
           <Button onClick={handleUpload} disabled={!selectedFile || isUploading}>
             <Upload className="mr-2 h-4 w-4" />
-            {isUploading ? 'Uploading...' : 'Upload File'}
+            {isUploading ? 'Processing...' : 'Upload & Process'}
           </Button>
         </div>
 
