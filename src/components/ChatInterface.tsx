@@ -82,7 +82,7 @@ const ChatInterface = ({ documentName }: ChatInterfaceProps) => {
   }
 
   return (
-    <Card className="flex flex-col h-[70vh]">
+    <Card className="flex flex-col h-[65vh] lg:h-[70vh]">
       <CardHeader>
         <CardTitle>Chat with Document</CardTitle>
         <CardDescription>Ask questions about "{documentName}"</CardDescription>
@@ -105,13 +105,13 @@ const ChatInterface = ({ documentName }: ChatInterfaceProps) => {
                 )}
                 <div
                   className={cn(
-                    'p-3 rounded-lg max-w-sm',
+                    'p-3 rounded-lg max-w-[85%]',
                     message.role === 'user'
                       ? 'bg-blue-500 text-white'
                       : 'bg-gray-100'
                   )}
                 >
-                  <p className="text-sm">{message.content}</p>
+                  <p className="text-sm break-words">{message.content}</p>
                 </div>
                  {message.role === 'user' && (
                   <div className="bg-gray-200 rounded-full p-2">
