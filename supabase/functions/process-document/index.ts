@@ -1,8 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
-import * as pdfjs from "https://esm.sh/pdfjs-dist@4.4.168";
 import mammoth from "https://esm.sh/mammoth@1.8.0";
+import pdf from "https://esm.sh/pdf-parse@1.1.1";
+import { Buffer } from "https://deno.land/std@0.190.0/node/buffer.ts";
 
 // Função simples para dividir o texto.
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
@@ -65,16 +66,9 @@ serve(async (req) => {
     if (documentExtension === 'txt') {
       fileContent = new TextDecoder().decode(arrayBuffer);
     } else if (documentExtension === 'pdf') {
-      const uint8array = new Uint8Array(arrayBuffer);
-      const pdfDoc = await pdfjs.getDocument({ data: uint8array }).promise;
-      let text = '';
-      for (let i = 1; i <= pdfDoc.numPages; i++) {
-        const page = await pdfDoc.getPage(i);
-        const textContent = await page.getTextContent();
-        const pageText = textContent.items.map(item => ('str' in item ? item.str : '')).join(' ');
-        text += pageText + '\n';
-      }
-      fileContent = text;
+      const buffer = Buffer.from(arrayBuffer);
+      const data = await pdf(buffer);
+      fileContent = data.text;
     } else if (documentExtension === 'docx') {
       const { value } = await mammoth.extractRawText({ arrayBuffer });
       fileContent = value;
