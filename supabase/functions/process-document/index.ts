@@ -1,15 +1,13 @@
-/// <reference types="https://deno.land/x/deno/cli/types/dts/index.d.ts" />
-
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import { RecursiveCharacterTextSplitter } from "https://esm.sh/langchain/text_splitter";
-import * as pdfjs from "https://esm.sh/pdfjs-dist@4.4.168/build/pdf.mjs";
+// import * as pdfjs from "https://esm.sh/pdfjs-dist@4.4.168/build/pdf.mjs"; // Temporariamente desativado para depuração
 // import mammoth from "https://esm.sh/mammoth@1.7.2"; // Temporariamente desativado para depuração
 
 // pdfjs-dist requer que um 'worker' seja especificado.
 // Apontamos para o worker hospedado no esm.sh.
-pdfjs.GlobalWorkerOptions.workerSrc = `https://esm.sh/pdfjs-dist@4.4.168/build/pdf.worker.mjs`;
+// pdfjs.GlobalWorkerOptions.workerSrc = `https://esm.sh/pdfjs-dist@4.4.168/build/pdf.worker.mjs`; // Temporariamente desativado
 
 // Headers CORS padrão
 const corsHeaders = {
@@ -59,6 +57,7 @@ serve(async (req) => {
 
     // Extrai o conteúdo do texto com base na extensão do arquivo
     switch (documentExtension) {
+      /* Temporariamente desativado para depuração
       case 'pdf': {
         const arrayBuffer = await fileData.arrayBuffer();
         const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
@@ -72,7 +71,6 @@ serve(async (req) => {
         fileContent = text;
         break;
       }
-      /* Temporariamente desativado para depuração
       case 'docx': {
         const arrayBuffer = await fileData.arrayBuffer();
         const { value } = await mammoth.extractRawText({ arrayBuffer });

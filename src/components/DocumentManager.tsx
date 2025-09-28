@@ -143,7 +143,7 @@ const DocumentManager = () => {
       </CardHeader>
       <CardContent>
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
-          <Input type="file" onChange={handleFileChange} className="max-w-xs" accept=".txt,.pdf" />
+          <Input type="file" onChange={handleFileChange} className="max-w-xs" accept=".txt" />
           <Button onClick={handleUpload} disabled={!selectedFile || isUploading}>
             <Upload className="mr-2 h-4 w-4" />
             {isUploading ? 'Processing...' : 'Upload & Process'}
