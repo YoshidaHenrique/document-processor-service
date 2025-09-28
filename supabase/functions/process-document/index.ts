@@ -66,7 +66,7 @@ serve(async (req) => {
       fileContent = new TextDecoder().decode(arrayBuffer);
     } else if (documentExtension === 'pdf') {
       const uint8array = new Uint8Array(arrayBuffer);
-      const pdfDoc = await pdfjs.getDocument(uint8array).promise;
+      const pdfDoc = await pdfjs.getDocument({ data: uint8array }).promise;
       let text = '';
       for (let i = 1; i <= pdfDoc.numPages; i++) {
         const page = await pdfDoc.getPage(i);

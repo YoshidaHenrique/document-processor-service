@@ -1,9 +1,13 @@
 {
-  "extends": "../tsconfig.json",
   "compilerOptions": {
-    "lib": ["esnext", "deno.ns"],
-    "paths": {}
+    "lib": ["deno.ns", "esnext"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "target": "esnext"
   },
-  "include": ["functions/**/*.ts"],
-  "exclude": []
+  "include": ["functions/**/*.ts"]
 }
