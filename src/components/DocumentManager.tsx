@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast';
 import { Trash2, Upload, Search } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
-import type { FileObject } from '@supabase/supabase-js';
+import type { FileObject } from '@supabase/storage-js';
 
 const formatFileSize = (bytes: number, decimals = 2) => {
   if (bytes === 0) return '0 Bytes';
