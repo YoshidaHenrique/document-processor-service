@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import mammoth from "https://esm.sh/mammoth@1.8.0";
 import pdf from "https://esm.sh/pdf-parse@1.1.1";
-import { Buffer } from "https://deno.land/std@0.190.0/node/buffer.ts";
+import { Buffer } from "node:buffer";
 
 // Função simples para dividir o texto.
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
