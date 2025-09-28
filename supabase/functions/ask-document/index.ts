@@ -80,7 +80,7 @@ serve(async (req) => {
 
     // 4. Gera a resposta usando o Chat da OpenAI
     const chatCompletion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: "gpt-4.1-mini",
       messages: [{ role: "user", content: prompt }],
       temperature: 0.2,
     });
