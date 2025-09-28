@@ -1,9 +1,11 @@
+/// <reference types="https://deno.land/x/deno/cli/types/dts/index.d.ts" />
+
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import { RecursiveCharacterTextSplitter } from "https://esm.sh/langchain/text_splitter";
 import * as pdfjs from "https://esm.sh/pdfjs-dist@4.4.168/build/pdf.mjs";
-import mammoth from "https://esm.sh/mammoth@1.7.2";
+// import mammoth from "https://esm.sh/mammoth@1.7.2"; // Temporariamente desativado para depuração
 
 // pdfjs-dist requer que um 'worker' seja especificado.
 // Apontamos para o worker hospedado no esm.sh.
@@ -70,12 +72,14 @@ serve(async (req) => {
         fileContent = text;
         break;
       }
+      /* Temporariamente desativado para depuração
       case 'docx': {
         const arrayBuffer = await fileData.arrayBuffer();
         const { value } = await mammoth.extractRawText({ arrayBuffer });
         fileContent = value;
         break;
       }
+      */
       case 'txt': {
         fileContent = await fileData.text();
         break;
