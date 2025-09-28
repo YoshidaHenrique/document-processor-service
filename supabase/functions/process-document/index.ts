@@ -2,8 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import mammoth from "https://esm.sh/mammoth@1.8.0";
-import pdf from "https://esm.sh/pdf-parse@1.1.1";
-import { Buffer } from "node:buffer";
+import { extract } from "https://deno.land/x/pdf_text/mod.ts";
 
 // Função simples para dividir o texto.
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
@@ -66,9 +65,13 @@ serve(async (req) => {
     if (documentExtension === 'txt') {
       fileContent = new TextDecoder().decode(arrayBuffer);
     } else if (documentExtension === 'pdf') {
-      const buffer = Buffer.from(arrayBuffer);
-      const data = await pdf(buffer);
-      fileContent = data.text;
+      const tempFilePath = await Deno.makeTempFile({ suffix: ".pdf" });
+      try {
+        await Deno.writeFile(tempFilePath, new Uint8Array(arrayBuffer));
+        fileContent = await extract(tempFilePath);
+      } finally {
+        await Deno.remove(tempFilePath);
+      }
     } else if (documentExtension === 'docx') {
       const { value } = await mammoth.extractRawText({ arrayBuffer });
       fileContent = value;
