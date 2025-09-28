@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import pdf from 'https://esm.sh/pdf-parse@1.1.1';
-import mammoth from "https://esm.sh/mammoth@1.6.0";
+import mammoth from "https://esm.sh/mammoth@1.8.0";
 
 // Função simples para dividir o texto.
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
@@ -35,7 +35,7 @@ serve(async (req) => {
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
 
     if (!supabaseUrl || !supabaseAnonKey || !openAIApiKey) {
-      throw new Error('Missing required environment variables (Supabase URL/Key or OpenAI API Key). Please check your project secrets.');
+      throw new Error('Missing required environment variables.');
     }
     
     const openai = new OpenAI({ apiKey: openAIApiKey });
@@ -58,20 +58,25 @@ serve(async (req) => {
 
     if (downloadError) throw downloadError;
 
-    const fileBuffer = await fileData.arrayBuffer();
+    const arrayBuffer = await fileData.arrayBuffer();
     const documentExtension = documentName.split('.').pop()?.toLowerCase();
     let fileContent = '';
 
     if (documentExtension === 'txt') {
-      fileContent = new TextDecoder().decode(fileBuffer);
+      fileContent = new TextDecoder().decode(arrayBuffer);
     } else if (documentExtension === 'pdf') {
-      const data = await pdf(fileBuffer);
+      const buffer = new Uint8Array(arrayBuffer);
+      const data = await pdf(buffer);
       fileContent = data.text;
     } else if (documentExtension === 'docx') {
-      const { value } = await mammoth.extractRawText({ arrayBuffer: fileBuffer });
+      const { value } = await mammoth.extractRawText({ arrayBuffer });
       fileContent = value;
     } else {
-      throw new Error(`Unsupported file type: .${documentExtension}. Only .txt, .pdf, and .docx are supported.`);
+      throw new Error(`Unsupported file type: .${documentExtension}.`);
+    }
+
+    if (!fileContent || fileContent.trim() === '') {
+        throw new Error('Could not extract text from the document.');
     }
 
     const chunks = splitText(fileContent, 500, 50);
@@ -100,6 +105,7 @@ serve(async (req) => {
     });
 
   } catch (error) {
+    console.error('Error processing document:', error);
     return new Response(JSON.stringify({ error: error.message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
