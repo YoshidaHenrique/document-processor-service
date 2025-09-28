@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast';
-import { Trash2, Upload, Search } from 'lucide-react';
+import { Trash2, Upload, Search, MessageSquare } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
 import type { FileObject } from '@supabase/storage-js';
 
@@ -18,7 +18,11 @@ const formatFileSize = (bytes: number, decimals = 2) => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 };
 
-const DocumentManager = () => {
+interface DocumentManagerProps {
+  onDocumentSelect: (documentName: string) => void;
+}
+
+const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
   const { user } = useSession();
   const [files, setFiles] = useState<FileObject[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -82,7 +86,6 @@ const DocumentManager = () => {
       showSuccess('File uploaded successfully! Now processing...');
       fetchFiles();
 
-      // Invoke the edge function to process the document
       const processToastId = showLoading('Processing document for AI...');
       const { error: functionError } = await supabase.functions.invoke('process-document', {
         body: { filePath, documentName: selectedFile.name },
@@ -193,7 +196,10 @@ const DocumentManager = () => {
                       {file.metadata ? formatFileSize(file.metadata.size) : 'N/A'}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="icon" onClick={() => handleDelete(file.name)}>
+                       <Button variant="ghost" size="icon" onClick={() => onDocumentSelect(file.name)} title="Chat with this document">
+                        <MessageSquare className="h-4 w-4 text-blue-500" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleDelete(file.name)} title="Delete this document">
                         <Trash2 className="h-4 w-4 text-red-500" />
                       </Button>
                     </TableCell>
