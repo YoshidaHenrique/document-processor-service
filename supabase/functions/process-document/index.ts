@@ -1,13 +1,14 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
+import { extract } from 'https://esm.sh/pdf-text-extract@1.5.0';
+import mammoth from "https://esm.sh/mammoth@1.6.0";
 
-// Função simples para dividir o texto, removendo a dependência da LangChain.
+// Função simples para dividir o texto.
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
   if (chunkOverlap >= chunkSize) {
     throw new Error("chunkOverlap must be smaller than chunkSize");
   }
-
   const chunks: string[] = [];
   let i = 0;
   while (i < text.length) {
@@ -29,7 +30,6 @@ serve(async (req) => {
   }
 
   try {
-    // Verifica se as variáveis de ambiente essenciais existem.
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
@@ -39,7 +39,6 @@ serve(async (req) => {
     }
     
     const openai = new OpenAI({ apiKey: openAIApiKey });
-
     const { filePath, documentName } = await req.json();
 
     const supabaseClient = createClient(
@@ -50,10 +49,7 @@ serve(async (req) => {
 
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     const { data: fileData, error: downloadError } = await supabaseClient.storage
@@ -62,11 +58,20 @@ serve(async (req) => {
 
     if (downloadError) throw downloadError;
 
-    const fileContent = await fileData.text();
-    
+    const fileBuffer = await fileData.arrayBuffer();
     const documentExtension = documentName.split('.').pop()?.toLowerCase();
-    if (documentExtension !== 'txt') {
-        throw new Error(`Unsupported file type: .${documentExtension}. Only .txt is supported for now.`);
+    let fileContent = '';
+
+    if (documentExtension === 'txt') {
+      fileContent = new TextDecoder().decode(fileBuffer);
+    } else if (documentExtension === 'pdf') {
+      const textLines = await extract(fileBuffer as Uint8Array);
+      fileContent = textLines.join(' ');
+    } else if (documentExtension === 'docx') {
+      const { value } = await mammoth.extractRawText({ arrayBuffer: fileBuffer });
+      fileContent = value;
+    } else {
+      throw new Error(`Unsupported file type: .${documentExtension}. Only .txt, .pdf, and .docx are supported.`);
     }
 
     const chunks = splitText(fileContent, 500, 50);
