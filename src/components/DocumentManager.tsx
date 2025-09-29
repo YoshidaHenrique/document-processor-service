@@ -112,74 +112,61 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       setIsUploading(false);
       showError(`Upload failed: ${uploadError.message}`);
       console.error('Error uploading file:', uploadError);
-    } else {
-      showSuccess('File uploaded successfully! Now processing...');
-      fetchFiles();
-
-      // If PDF, try to extract text client-side and send it to the edge function to avoid server-side PDF parsing issues.
-      let pdfExtractedText: string | undefined;
-      const ext = selectedFile.name.split('.').pop()?.toLowerCase();
-      if (ext === 'pdf') {
-        const extractToast = showLoading('Extracting text from PDF in browser...');
-        try {
-          pdfExtractedText = await extractPdfText(selectedFile);
-          dismissToast(extractToast);
-          showSuccess('PDF text extracted in browser.');
-        } catch (err: any) {
-          dismissToast(extractToast);
-          // If extraction fails client-side, continue and let server attempt (server will try as before).
-          showError('Falha ao extrair texto do PDF no navegador. Tentando processar no servidor.');
-          console.error('Client-side PDF extraction error:', err);
-        }
-      }
-
-      // Invoke the edge function to process the document.
-      const processToastId = showLoading('Processing document for AI...');
-      try {
-        // Pass optional fileContent when available (for PDFs extracted in browser)
-        const bodyPayload: any = { filePath, documentName: selectedFile.name };
-        if (pdfExtractedText) bodyPayload.fileContent = pdfExtractedText;
-
-        // --- NOVOS LOGS DE DEPURAÇÃO (cliente) ---
-        try {
-          const bodyStr = JSON.stringify(bodyPayload);
-          console.log('[DocumentManager] About to invoke process-document. payload length:', bodyStr.length);
-          console.log('[DocumentManager] payload preview (first 1000 chars):', bodyStr.slice(0, 1000));
-          // Log token presence/length for debugging (do NOT share full token)
-          const token = session?.access_token ?? '';
-          console.log('[DocumentManager] session token present?', !!token, 'token length:', token ? token.length : 0);
-        } catch (logErr) {
-          console.warn('[DocumentManager] Failed to stringify payload for log:', logErr);
-        }
-
-        const { error: functionError } = await supabase.functions.invoke('process-document', {
-          body: JSON.stringify(bodyPayload),
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session?.access_token ?? ''}`,
-          },
-        });
-
-        dismissToast(processToastId);
-        setIsUploading(false);
-
-        if (functionError) {
-          showError(`Processing failed: ${functionError.message}`);
-          console.error('Error invoking function:', functionError);
-        } else {
-          showSuccess('Document is ready for chat!');
-        }
-      } catch (err: any) {
-        dismissToast(processToastId);
-        setIsUploading(false);
-        showError(err?.message || 'Processing failed: Failed to send a request to the Edge Function');
-        console.error('Unexpected error invoking process-document:', err);
-      }
-
-      setSelectedFile(null);
-      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-      if(fileInput) fileInput.value = "";
+      return;
     }
+    
+    showSuccess('File uploaded successfully! Now processing...');
+    fetchFiles();
+
+    let pdfExtractedText: string | undefined;
+    const ext = selectedFile.name.split('.').pop()?.toLowerCase();
+    if (ext === 'pdf') {
+      const extractToast = showLoading('Extracting text from PDF in browser...');
+      try {
+        pdfExtractedText = await extractPdfText(selectedFile);
+        dismissToast(extractToast);
+        showSuccess('PDF text extracted in browser.');
+      } catch (err: any) {
+        dismissToast(extractToast);
+        showError('Falha ao extrair texto do PDF no navegador. Tentando processar no servidor.');
+        console.error('Client-side PDF extraction error:', err);
+      }
+    }
+
+    const processToastId = showLoading('Processing document for AI...');
+    try {
+      const bodyPayload: any = { filePath, documentName: selectedFile.name };
+      if (pdfExtractedText) bodyPayload.fileContent = pdfExtractedText;
+
+      const { error: functionError } = await supabase.functions.invoke('process-document', {
+        body: JSON.stringify(bodyPayload),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
+      });
+
+      dismissToast(processToastId);
+      setIsUploading(false);
+
+      if (functionError) {
+        // Tenta extrair a mensagem de erro detalhada da resposta da função
+        const detailedError = (functionError as any).context?.error?.error || functionError.message;
+        showError(`Processing failed: ${detailedError}`);
+        console.error('Error invoking function:', (functionError as any).context || functionError);
+      } else {
+        showSuccess('Document is ready for chat!');
+      }
+    } catch (err: any) {
+      dismissToast(processToastId);
+      setIsUploading(false);
+      showError(err?.message || 'Processing failed: Failed to send a request to the Edge Function');
+      console.error('Unexpected error invoking process-document:', err);
+    }
+
+    setSelectedFile(null);
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    if(fileInput) fileInput.value = "";
   };
 
   const handleDelete = async (fileName: string) => {
