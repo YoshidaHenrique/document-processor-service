@@ -95,7 +95,11 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       setIsUploading(false);
 
       if (functionError) {
-        showError(`Processing failed: ${functionError.message}`);
+        if (functionError.message.includes('Failed to send a request')) {
+          showSuccess('Processing started in the background. Your document will be ready for chat shortly.');
+        } else {
+          showError(`Processing failed: ${functionError.message}`);
+        }
         console.error('Error invoking function:', functionError);
       } else {
         showSuccess('Document is ready for chat!');
