@@ -8,16 +8,6 @@ import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast
 import { Trash2, Upload, Search, MessageSquare } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
 import type { FileObject } from '@supabase/storage-js';
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
-
-// IMPORTANT: configure workerSrc so pdfjs can create a worker in the browser.
-// Use the worker that matches the installed pdfjs-dist version (5.4.149).
-try {
-  // @ts-ignore
-  (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.149/legacy/build/pdf.worker.min.js';
-} catch (e) {
-  console.warn('[DocumentManager] Could not set pdfjs workerSrc:', e);
-}
 
 const formatFileSize = (bytes: number, decimals = 2) => {
   if (bytes === 0) return '0 Bytes';
@@ -32,28 +22,8 @@ interface DocumentManagerProps {
   onDocumentSelect: (documentName: string) => void;
 }
 
-const extractPdfText = async (file: File): Promise<string> => {
-  try {
-    const arrayBuffer = await file.arrayBuffer();
-    const uint8 = new Uint8Array(arrayBuffer);
-    const loadingTask = pdfjsLib.getDocument({ data: uint8 });
-    const pdf = await loadingTask.promise;
-    let extracted = "";
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-      const page = await pdf.getPage(pageNum);
-      const textContent = await page.getTextContent();
-      const pageText = textContent.items.map((it: any) => (it.str ? it.str : "")).join(" ");
-      extracted += pageText + "\n";
-    }
-    return extracted;
-  } catch (err: any) {
-    console.error('[DocumentManager] PDF extraction failed in client:', err);
-    throw new Error('Falha ao extrair texto do PDF no navegador.');
-  }
-};
-
 const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
-  const { user, session } = useSession();
+  const { user } = useSession();
   const [files, setFiles] = useState<FileObject[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -112,61 +82,29 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       setIsUploading(false);
       showError(`Upload failed: ${uploadError.message}`);
       console.error('Error uploading file:', uploadError);
-      return;
-    }
-    
-    showSuccess('File uploaded successfully! Now processing...');
-    fetchFiles();
+    } else {
+      showSuccess('File uploaded successfully! Now processing...');
+      fetchFiles();
 
-    let pdfExtractedText: string | undefined;
-    const ext = selectedFile.name.split('.').pop()?.toLowerCase();
-    if (ext === 'pdf') {
-      const extractToast = showLoading('Extracting text from PDF in browser...');
-      try {
-        pdfExtractedText = await extractPdfText(selectedFile);
-        dismissToast(extractToast);
-        showSuccess('PDF text extracted in browser.');
-      } catch (err: any) {
-        dismissToast(extractToast);
-        showError('Falha ao extrair texto do PDF no navegador. Tentando processar no servidor.');
-        console.error('Client-side PDF extraction error:', err);
-      }
-    }
-
-    const processToastId = showLoading('Processing document for AI...');
-    try {
-      const bodyPayload: any = { filePath, documentName: selectedFile.name };
-      if (pdfExtractedText) bodyPayload.fileContent = pdfExtractedText;
-
+      const processToastId = showLoading('Processing document for AI...');
       const { error: functionError } = await supabase.functions.invoke('process-document', {
-        body: JSON.stringify(bodyPayload),
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session?.access_token ?? ''}`,
-        },
+        body: { filePath, documentName: selectedFile.name },
       });
-
+      
       dismissToast(processToastId);
       setIsUploading(false);
 
       if (functionError) {
-        // Tenta extrair a mensagem de erro detalhada da resposta da função
-        const detailedError = (functionError as any).context?.error?.error || functionError.message;
-        showError(`Processing failed: ${detailedError}`);
-        console.error('Error invoking function:', (functionError as any).context || functionError);
+        showError(`Processing failed: ${functionError.message}`);
+        console.error('Error invoking function:', functionError);
       } else {
         showSuccess('Document is ready for chat!');
       }
-    } catch (err: any) {
-      dismissToast(processToastId);
-      setIsUploading(false);
-      showError(err?.message || 'Processing failed: Failed to send a request to the Edge Function');
-      console.error('Unexpected error invoking process-document:', err);
+      
+      setSelectedFile(null);
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      if(fileInput) fileInput.value = "";
     }
-
-    setSelectedFile(null);
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    if(fileInput) fileInput.value = "";
   };
 
   const handleDelete = async (fileName: string) => {

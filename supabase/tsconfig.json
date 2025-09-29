@@ -1,14 +1,17 @@
 {
   "compilerOptions": {
-    "lib": ["deno.ns", "esnext"],
-    "module": "esnext",
     "target": "esnext",
-    "moduleResolution": "bundler",
+    "module": "esnext",
+    "lib": ["esnext"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noEmit": true
+    "types": [
+      "https://deno.land/x/deno/cli/types/dts/index.d.ts"
+    ]
   },
-  "include": ["functions/**/*.ts"]
+  "include": [
+    "./functions/**/*.ts"
+  ]
 }
