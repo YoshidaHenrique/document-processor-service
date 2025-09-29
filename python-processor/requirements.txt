@@ -4,4 +4,4 @@ python-dotenv
 supabase
 openai
 PyMuPDF
-python-mammoth
+mammoth
