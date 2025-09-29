@@ -11,10 +11,10 @@ import type { FileObject } from '@supabase/storage-js';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 
 // IMPORTANT: configure workerSrc so pdfjs can create a worker in the browser.
-// Use a stable CDN path for the worker. Adjust version if you upgrade pdfjs-dist.
+// Use the worker that matches the installed pdfjs-dist version (5.4.149).
 try {
   // @ts-ignore
-  (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+  (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.149/legacy/build/pdf.worker.min.js';
 } catch (e) {
   console.warn('[DocumentManager] Could not set pdfjs workerSrc:', e);
 }
