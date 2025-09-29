@@ -29,22 +29,20 @@ serve(async (req) => {
   }
 
   try {
+    // 1. CONFIGURAÇÃO E AUTENTICAÇÃO
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
 
     if (!supabaseUrl || !supabaseAnonKey || !openAIApiKey) {
-      throw new Error('Missing required environment variables.');
+      throw new Error('Erro de configuração do servidor: Faltam variáveis de ambiente essenciais.');
     }
 
     const openai = new OpenAI({ apiKey: openAIApiKey });
     const { filePath, documentName, fileContent: providedContent } = await req.json();
 
     if (!filePath || !documentName) {
-      return new Response(JSON.stringify({ error: 'Missing filePath or documentName' }), {
-        status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      throw new Error('Erro do cliente: Faltando filePath ou documentName na requisição.');
     }
 
     const supabaseClient = createClient(
@@ -55,70 +53,82 @@ serve(async (req) => {
 
     const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      throw new Error('Erro de autenticação: Não foi possível verificar o usuário.');
     }
 
+    // 2. EXTRAÇÃO DE CONTEÚDO DO ARQUIVO
     let fileContent = '';
-
     if (typeof providedContent === 'string' && providedContent.trim() !== '') {
-      // Usa o conteúdo de texto extraído pelo cliente (front-end), ideal para PDFs.
-      fileContent = providedContent;
+      fileContent = providedContent; // Usa conteúdo extraído no navegador (para PDFs)
     } else {
-      // Se o conteúdo não foi enviado, baixa o arquivo e tenta extrair no servidor (para .txt e .docx).
-      const { data: fileData, error: downloadError } = await supabaseClient.storage
-        .from('documents')
-        .download(filePath);
+      try {
+        const { data: fileData, error: downloadError } = await supabaseClient.storage
+          .from('documents')
+          .download(filePath);
 
-      if (downloadError || !fileData) {
-        throw downloadError || new Error('Failed to download file from storage');
-      }
+        if (downloadError || !fileData) {
+          throw downloadError || new Error('Falha ao baixar o arquivo do armazenamento.');
+        }
 
-      const arrayBuffer = await fileData.arrayBuffer();
-      const documentExtension = documentName.split('.').pop()?.toLowerCase();
+        const arrayBuffer = await fileData.arrayBuffer();
+        const documentExtension = documentName.split('.').pop()?.toLowerCase();
 
-      if (documentExtension === 'txt') {
-        fileContent = new TextDecoder().decode(arrayBuffer);
-      } else if (documentExtension === 'docx') {
-        const { value } = await mammoth.extractRawText({ arrayBuffer });
-        fileContent = value;
-      } else {
-        throw new Error(`Unsupported file type for server-side extraction: .${documentExtension}.`);
+        if (documentExtension === 'txt') {
+          fileContent = new TextDecoder().decode(arrayBuffer);
+        } else if (documentExtension === 'docx') {
+          const { value } = await mammoth.extractRawText({ arrayBuffer });
+          fileContent = value;
+        } else {
+          throw new Error(`Arquivos .${documentExtension} devem ser processados no navegador.`);
+        }
+      } catch (e) {
+        throw new Error(`Erro no processamento do arquivo: ${(e as Error).message}`);
       }
     }
 
     if (!fileContent || fileContent.trim() === '') {
-      throw new Error('Could not extract text from the document.');
+      throw new Error('Falha na extração de conteúdo: O documento parece estar vazio.');
     }
 
+    // 3. PROCESSAMENTO PELA IA (EMBEDDING)
     const chunks = splitText(fileContent, 500, 50);
+    let chunksToInsert;
+    try {
+        const embeddingResponse = await openai.embeddings.create({
+            model: "text-embedding-ada-002",
+            input: chunks,
+        });
 
-    const embeddingResponse = await openai.embeddings.create({
-      model: "text-embedding-ada-002",
-      input: chunks,
-    });
-
-    const chunksToInsert = embeddingResponse.data.map((embedding: any, i: number) => ({
-      user_id: user.id,
-      document_name: documentName,
-      content: chunks[i],
-      embedding: embedding.embedding,
-    }));
-
-    const { error: insertError } = await supabaseClient
-      .from('document_chunks')
-      .insert(chunksToInsert);
-
-    if (insertError) {
-      throw insertError;
+        chunksToInsert = embeddingResponse.data.map((embedding: any, i: number) => ({
+            user_id: user.id,
+            document_name: documentName,
+            content: chunks[i],
+            embedding: embedding.embedding,
+        }));
+    } catch (e) {
+        throw new Error(`Erro no processamento da IA: ${(e as Error).message}`);
     }
 
-    return new Response(JSON.stringify({ message: 'Document processed successfully' }), {
+    // 4. INSERÇÃO NO BANCO DE DADOS
+    try {
+        const { error: insertError } = await supabaseClient
+            .from('document_chunks')
+            .insert(chunksToInsert);
+
+        if (insertError) {
+            throw insertError;
+        }
+    } catch (e) {
+        throw new Error(`Erro no banco de dados: ${(e as Error).message}`);
+    }
+
+    return new Response(JSON.stringify({ message: 'Documento processado com sucesso' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });
 
   } catch (error) {
-    console.error('Error processing document:', error);
+    console.error('Erro geral na função process-document:', error);
     return new Response(JSON.stringify({ error: (error as Error).message }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 500,
