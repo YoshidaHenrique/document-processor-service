@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
-import pdf from "https://esm.sh/pdf-parse@1.1.1";
+import * as pdfjsLib from "https://esm.sh/pdfjs-dist@3.4.120";
 import mammoth from "https://esm.sh/mammoth@1.6.0";
 
 // Função simples para dividir o texto.
@@ -65,8 +65,14 @@ serve(async (req) => {
     if (documentExtension === 'txt') {
       fileContent = new TextDecoder().decode(fileBuffer);
     } else if (documentExtension === 'pdf') {
-      const data = await pdf(new Uint8Array(fileBuffer));
-      fileContent = data.text;
+      // Use pdf.js for robust PDF text extraction
+      const pdfDoc = await pdfjsLib.getDocument({ data: fileBuffer }).promise;
+      for (let i = 1; i <= pdfDoc.numPages; i++) {
+        const page = await pdfDoc.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items.map((item: any) => item.str).join(' ');
+        fileContent += pageText + '\n';
+      }
     } else if (documentExtension === 'docx') {
       const { value } = await mammoth.extractRawText({ arrayBuffer: fileBuffer });
       fileContent = value;
