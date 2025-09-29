@@ -1,13 +1,12 @@
-/// <reference types="https://esm.sh/v135/@supabase/functions-js@2.4.1/src/edge-runtime.d.ts" />
-
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { OpenAI } from "https://esm.sh/openai@4.29.1";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+const OPENAI_API_URL = 'https://api.openai.com/v1';
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -23,7 +22,6 @@ serve(async (req) => {
       throw new Error('Missing required environment variables.');
     }
 
-    const openai = new OpenAI({ apiKey: openAIApiKey });
     const { query, documentName } = await req.json();
 
     if (!query || !documentName) {
@@ -47,12 +45,25 @@ serve(async (req) => {
       });
     }
 
-    // 1. Gera o embedding para a pergunta do usuário
-    const embeddingResponse = await openai.embeddings.create({
-      model: "text-embedding-ada-002",
-      input: query,
+    // 1. Gera o embedding para a pergunta do usuário usando fetch
+    const embeddingResponse = await fetch(`${OPENAI_API_URL}/embeddings`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${openAIApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: "text-embedding-ada-002",
+        input: query,
+      }),
     });
-    const queryEmbedding = embeddingResponse.data[0].embedding;
+
+    if (!embeddingResponse.ok) {
+      const errorBody = await embeddingResponse.json();
+      throw new Error(`OpenAI Embeddings API error: ${errorBody.error.message}`);
+    }
+    const embeddingData = await embeddingResponse.json();
+    const queryEmbedding = embeddingData.data[0].embedding;
 
     // 2. Busca os trechos de documento relevantes
     const { data: chunks, error: matchError } = await supabaseClient.rpc('match_document_chunks', {
@@ -80,14 +91,26 @@ serve(async (req) => {
       Answer:
     `;
 
-    // 4. Gera a resposta usando o Chat da OpenAI
-    const chatCompletion = await openai.chat.completions.create({
-      model: "gpt-4.1-mini",
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0.2,
+    // 4. Gera a resposta usando o Chat da OpenAI com fetch
+    const chatResponse = await fetch(`${OPENAI_API_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${openAIApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.2,
+      }),
     });
 
-    const answer = chatCompletion.choices[0].message.content;
+    if (!chatResponse.ok) {
+      const errorBody = await chatResponse.json();
+      throw new Error(`OpenAI Chat API error: ${errorBody.error.message}`);
+    }
+    const chatData = await chatResponse.json();
+    const answer = chatData.choices[0].message.content;
 
     return new Response(JSON.stringify({ answer }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
