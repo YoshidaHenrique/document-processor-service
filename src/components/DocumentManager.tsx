@@ -10,6 +10,15 @@ import { useSession } from '@/contexts/SessionContext';
 import type { FileObject } from '@supabase/storage-js';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 
+// IMPORTANT: configure workerSrc so pdfjs can create a worker in the browser.
+// Use a stable CDN path for the worker. Adjust version if you upgrade pdfjs-dist.
+try {
+  // @ts-ignore
+  (pdfjsLib as any).GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+} catch (e) {
+  console.warn('[DocumentManager] Could not set pdfjs workerSrc:', e);
+}
+
 const formatFileSize = (bytes: number, decimals = 2) => {
   if (bytes === 0) return '0 Bytes';
   const k = 1024;
