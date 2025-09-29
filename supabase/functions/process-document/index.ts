@@ -2,9 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import mammoth from "https://esm.sh/mammoth@1.8.0";
-import { PDFParser } from "https://deno.land/x/pdfparser@1.0.2/mod.ts";
 
-// Função simples para dividir o texto em chunks
+// Função simples para dividir o texto
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
   if (chunkOverlap >= chunkSize) {
     throw new Error("chunkOverlap must be smaller than chunkSize");
@@ -45,7 +44,7 @@ serve(async (req) => {
       throw new Error('Invalid JSON body');
     });
 
-    const { filePath, documentName } = payload ?? {};
+    const { filePath, documentName, fileContent: providedContent } = payload ?? {};
     if (!filePath || !documentName) {
       return new Response(JSON.stringify({ error: 'Missing filePath or documentName' }), {
         status: 400,
@@ -66,56 +65,42 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    console.log(`[process-document] Downloading file: ${filePath} for user ${user.id}`);
-    const { data: fileData, error: downloadError } = await supabaseClient.storage
-      .from('documents')
-      .download(filePath);
-
-    if (downloadError || !fileData) {
-      console.error("[process-document] download error:", downloadError);
-      throw downloadError ?? new Error('Failed to download file from storage');
-    }
-
-    const arrayBuffer = await fileData.arrayBuffer();
-    const documentExtension = documentName.split('.').pop()?.toLowerCase();
-    console.log(`[process-document] Detected extension: .${documentExtension} (size: ${arrayBuffer.byteLength} bytes)`);
     let fileContent = '';
 
-    if (documentExtension === 'txt') {
-      fileContent = new TextDecoder().decode(arrayBuffer);
-    } else if (documentExtension === 'docx') {
-      // mammoth normalmente funciona no runtime ESM; usamos extractRawText com arrayBuffer
-      try {
-        const { value } = await mammoth.extractRawText({ arrayBuffer });
-        fileContent = value;
-      } catch (mErr) {
-        console.error('[process-document] DOCX extraction error:', mErr);
-        throw new Error(`DOCX extraction failed: ${mErr?.message ?? String(mErr)}`);
-      }
-    } else if (documentExtension === 'pdf') {
-      // Usar PDFParser Deno-native, escrevendo para um arquivo temporário
-      const tempFile = await Deno.makeTempFile({ suffix: ".pdf" });
-      try {
-        await Deno.writeFile(tempFile, new Uint8Array(arrayBuffer));
-        console.log(`[process-document] Temp PDF written to ${tempFile}`);
-        const pdfParser = new PDFParser(tempFile);
-        await pdfParser.load();
-        const text = await pdfParser.getText();
-        fileContent = text;
-        console.log(`[process-document] PDF text length: ${fileContent.length}`);
-      } catch (pdfErr) {
-        console.error("[process-document] PDF extraction error:", pdfErr);
-        throw new Error(`PDF extraction failed: ${pdfErr?.message ?? String(pdfErr)}`);
-      } finally {
-        try {
-          await Deno.remove(tempFile);
-          console.log(`[process-document] Temp file ${tempFile} removed`);
-        } catch (rmErr) {
-          console.warn('[process-document] Failed to remove temp file:', rmErr);
-        }
-      }
+    if (typeof providedContent === 'string' && providedContent.trim() !== '') {
+      // Se o cliente já extraiu o texto (ex: PDF processado no browser), usa direto
+      console.log('[process-document] Using fileContent provided by client (skipping server-side extraction).');
+      fileContent = providedContent;
     } else {
-      throw new Error(`Unsupported file type: .${documentExtension}.`);
+      // Caso contrário, tenta baixar o arquivo e extrair (txt/docx supported server-side)
+      console.log(`[process-document] Downloading file from storage: ${filePath}`);
+      const { data: fileData, error: downloadError } = await supabaseClient.storage
+        .from('documents')
+        .download(filePath);
+
+      if (downloadError || !fileData) {
+        console.error("[process-document] download error:", downloadError);
+        throw downloadError ?? new Error('Failed to download file from storage');
+      }
+
+      const arrayBuffer = await fileData.arrayBuffer();
+      const documentExtension = documentName.split('.').pop()?.toLowerCase();
+      console.log(`[process-document] Detected extension: .${documentExtension} (size: ${arrayBuffer.byteLength} bytes)`);
+
+      if (documentExtension === 'txt') {
+        fileContent = new TextDecoder().decode(arrayBuffer);
+      } else if (documentExtension === 'docx') {
+        try {
+          const { value } = await mammoth.extractRawText({ arrayBuffer });
+          fileContent = value;
+        } catch (mErr) {
+          console.error('[process-document] DOCX extraction error:', mErr);
+          throw new Error(`DOCX extraction failed: ${mErr?.message ?? String(mErr)}`);
+        }
+      } else {
+        // Se chegamos aqui e não temos providedContent nem suporte server-side, falha explicitamente.
+        throw new Error(`Unsupported file type for server-side extraction: .${documentExtension}. Please provide fileContent from client for PDFs.`);
+      }
     }
 
     if (!fileContent || fileContent.trim() === '') {

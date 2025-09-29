@@ -8,6 +8,7 @@ import { showSuccess, showError, showLoading, dismissToast } from '@/utils/toast
 import { Trash2, Upload, Search, MessageSquare } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
 import type { FileObject } from '@supabase/storage-js';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 
 const formatFileSize = (bytes: number, decimals = 2) => {
   if (bytes === 0) return '0 Bytes';
@@ -21,6 +22,26 @@ const formatFileSize = (bytes: number, decimals = 2) => {
 interface DocumentManagerProps {
   onDocumentSelect: (documentName: string) => void;
 }
+
+const extractPdfText = async (file: File): Promise<string> => {
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const uint8 = new Uint8Array(arrayBuffer);
+    const loadingTask = pdfjsLib.getDocument({ data: uint8 });
+    const pdf = await loadingTask.promise;
+    let extracted = "";
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const pageText = textContent.items.map((it: any) => (it.str ? it.str : "")).join(" ");
+      extracted += pageText + "\n";
+    }
+    return extracted;
+  } catch (err: any) {
+    console.error('[DocumentManager] PDF extraction failed in client:', err);
+    throw new Error('Falha ao extrair texto do PDF no navegador.');
+  }
+};
 
 const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
   const { user, session } = useSession();
@@ -86,13 +107,32 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       showSuccess('File uploaded successfully! Now processing...');
       fetchFiles();
 
+      // If PDF, try to extract text client-side and send it to the edge function to avoid server-side PDF parsing issues.
+      let pdfExtractedText: string | undefined;
+      const ext = selectedFile.name.split('.').pop()?.toLowerCase();
+      if (ext === 'pdf') {
+        const extractToast = showLoading('Extracting text from PDF in browser...');
+        try {
+          pdfExtractedText = await extractPdfText(selectedFile);
+          dismissToast(extractToast);
+          showSuccess('PDF text extracted in browser.');
+        } catch (err: any) {
+          dismissToast(extractToast);
+          // If extraction fails client-side, continue and let server attempt (server will try as before).
+          showError('Falha ao extrair texto do PDF no navegador. Tentando processar no servidor.');
+          console.error('Client-side PDF extraction error:', err);
+        }
+      }
+
       // Invoke the edge function to process the document.
-      // Include the current session token as Authorization so the function can validate the user.
       const processToastId = showLoading('Processing document for AI...');
       try {
+        // Pass optional fileContent when available (for PDFs extracted in browser)
+        const bodyPayload: any = { filePath, documentName: selectedFile.name };
+        if (pdfExtractedText) bodyPayload.fileContent = pdfExtractedText;
+
         const { error: functionError } = await supabase.functions.invoke('process-document', {
-          // ensure the function receives a JSON body and the Authorization header
-          body: JSON.stringify({ filePath, documentName: selectedFile.name }),
+          body: JSON.stringify(bodyPayload),
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${session?.access_token ?? ''}`,
