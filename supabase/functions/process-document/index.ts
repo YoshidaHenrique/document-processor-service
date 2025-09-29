@@ -6,6 +6,8 @@ const corsHeaders = {
 };
 
 serve(async (req) => {
+  console.log("process-document function invoked."); // Log to confirm invocation
+
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
