@@ -95,7 +95,10 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       setIsUploading(false);
 
       if (functionError) {
-        showError(`Failed to start processing: ${functionError.message}`);
+        // Improved error logging
+        const errorMessage = functionError.message || 'Failed to start processing.';
+        const detailedError = (functionError as any).context?.error?.message;
+        showError(`${errorMessage} ${detailedError ? `Details: ${detailedError}` : ''}`);
         console.error('Error invoking function:', functionError);
       } else {
         showSuccess('Processing started! The document will be available for chat shortly.');
