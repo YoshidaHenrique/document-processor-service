@@ -83,10 +83,10 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       showError(`Upload failed: ${uploadError.message}`);
       console.error('Error uploading file:', uploadError);
     } else {
-      showSuccess('File uploaded successfully! Now processing...');
+      showSuccess('File uploaded! Starting processing...');
       fetchFiles();
 
-      const processToastId = showLoading('Processing document for AI...');
+      const processToastId = showLoading('Sending to processing queue...');
       const { error: functionError } = await supabase.functions.invoke('process-document', {
         body: { filePath, documentName: selectedFile.name },
       });
@@ -95,14 +95,10 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       setIsUploading(false);
 
       if (functionError) {
-        if (functionError.message.includes('Failed to send a request')) {
-          showSuccess('Processing started in the background. Your document will be ready for chat shortly.');
-        } else {
-          showError(`Processing failed: ${functionError.message}`);
-        }
+        showError(`Failed to start processing: ${functionError.message}`);
         console.error('Error invoking function:', functionError);
       } else {
-        showSuccess('Document is ready for chat!');
+        showSuccess('Processing started! The document will be available for chat shortly.');
       }
       
       setSelectedFile(null);
