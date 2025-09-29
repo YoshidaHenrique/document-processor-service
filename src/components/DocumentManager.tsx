@@ -131,6 +131,18 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
         const bodyPayload: any = { filePath, documentName: selectedFile.name };
         if (pdfExtractedText) bodyPayload.fileContent = pdfExtractedText;
 
+        // --- NOVOS LOGS DE DEPURAÇÃO (cliente) ---
+        try {
+          const bodyStr = JSON.stringify(bodyPayload);
+          console.log('[DocumentManager] About to invoke process-document. payload length:', bodyStr.length);
+          console.log('[DocumentManager] payload preview (first 1000 chars):', bodyStr.slice(0, 1000));
+          // Log token presence/length for debugging (do NOT share full token)
+          const token = session?.access_token ?? '';
+          console.log('[DocumentManager] session token present?', !!token, 'token length:', token ? token.length : 0);
+        } catch (logErr) {
+          console.warn('[DocumentManager] Failed to stringify payload for log:', logErr);
+        }
+
         const { error: functionError } = await supabase.functions.invoke('process-document', {
           body: JSON.stringify(bodyPayload),
           headers: {
