@@ -3,9 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from "https://esm.sh/openai@4.29.1";
 import mammoth from "https://esm.sh/mammoth@1.8.0";
 
-/**
- * Minimal utility to split text into chunks.
- */
+// Função simples para dividir o texto
 function splitText(text: string, chunkSize: number, chunkOverlap: number): string[] {
   if (chunkOverlap >= chunkSize) {
     throw new Error("chunkOverlap must be smaller than chunkSize");
@@ -20,14 +18,22 @@ function splitText(text: string, chunkSize: number, chunkOverlap: number): strin
   return chunks;
 }
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+serve(async (req) => {
+  // Determine origin dynamically so we can safely support credentials.
+  const origin = req.headers.get('origin') ?? '*';
 
-serve(async (req: Request) => {
+  const corsHeadersBase: Record<string, string> = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Credentials': 'true',
+    'Vary': 'Origin',
+  };
+
+  // Responder corretamente ao preflight com 204 e cabeçalhos esperados
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    console.log('[process-document] OPTIONS received from origin:', origin);
+    return new Response(null, { status: 204, headers: corsHeadersBase });
   }
 
   try {
@@ -42,14 +48,15 @@ serve(async (req: Request) => {
 
     const openai = new OpenAI({ apiKey: openAIApiKey });
 
-    // Diagnostic logs and safe body parsing
+    // --- Logs diagnósticos antes de parsear o body ---
     try {
       const contentType = req.headers.get('content-type') ?? '<none>';
       const contentLength = req.headers.get('content-length') ?? '<none>';
       const authHeaderPresent = req.headers.has('authorization');
+      console.log(`[process-document] Incoming origin: ${origin}`);
       console.log(`[process-document] Incoming headers: content-type=${contentType}, content-length=${contentLength}, authorization-present=${authHeaderPresent}`);
 
-      const rawBody = await req.text().catch((e: unknown) => {
+      const rawBody = await req.text().catch((e) => {
         console.error('[process-document] Failed to read raw body text:', e);
         throw new Error('Failed to read request body');
       });
@@ -74,7 +81,7 @@ serve(async (req: Request) => {
       if (!filePath || !documentName) {
         return new Response(JSON.stringify({ error: 'Missing filePath or documentName' }), {
           status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          headers: { ...corsHeadersBase, 'Content-Type': 'application/json' },
         });
       }
 
@@ -84,20 +91,21 @@ serve(async (req: Request) => {
         { global: { headers: { Authorization: req.headers.get('authorization') ?? '' } } }
       );
 
-      // Validate user
+      // valida usuário
       const { data: { user } } = await supabaseClient.auth.getUser();
       if (!user) {
         console.warn('[process-document] Unauthorized request (no user)');
-        return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeadersBase, 'Content-Type': 'application/json' } });
       }
 
       let fileContent = '';
 
       if (typeof providedContent === 'string' && providedContent.trim() !== '') {
+        // Se o cliente já extraiu o texto (ex: PDF processado no browser), usa direto
         console.log('[process-document] Using fileContent provided by client (skipping server-side extraction).');
         fileContent = providedContent;
       } else {
-        // Download file from storage and extract if supported
+        // Caso contrário, tenta baixar o arquivo e extrair (txt/docx supported server-side)
         console.log(`[process-document] Downloading file from storage: ${filePath}`);
         const { data: fileData, error: downloadError } = await supabaseClient.storage
           .from('documents')
@@ -124,7 +132,7 @@ serve(async (req: Request) => {
             throw new Error(`DOCX extraction failed: ${msg}`);
           }
         } else {
-          // For PDF, require client-provided fileContent (we avoid server-side PDF parsing)
+          // Se chegamos aqui e não temos providedContent nem suporte server-side, falha explicitamente.
           throw new Error(`Unsupported file type for server-side extraction: .${documentExtension}. Please provide fileContent from client for PDFs.`);
         }
       }
@@ -139,7 +147,7 @@ serve(async (req: Request) => {
       console.log(`[process-document] Created ${chunks.length} chunks`);
 
       console.log(`[process-document] Sending chunks to OpenAI embeddings API...`);
-      const embeddingResponse: any = await openai.embeddings.create({
+      const embeddingResponse = await openai.embeddings.create({
         model: "text-embedding-ada-002",
         input: chunks,
       });
@@ -168,14 +176,14 @@ serve(async (req: Request) => {
 
       console.log("[process-document] Document processed successfully");
       return new Response(JSON.stringify({ message: 'Document processed successfully' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeadersBase, 'Content-Type': 'application/json' },
         status: 200,
       });
     } catch (innerErr: unknown) {
       const msg = (innerErr instanceof Error) ? innerErr.message : String(innerErr);
       console.error('Error processing document:', innerErr);
       return new Response(JSON.stringify({ error: msg }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsHeadersBase, 'Content-Type': 'application/json' },
         status: 500,
       });
     }
@@ -183,7 +191,7 @@ serve(async (req: Request) => {
     const msg = (error instanceof Error) ? error.message : String(error);
     console.error('Critical error in handler:', error);
     return new Response(JSON.stringify({ error: msg }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { ...corsHeadersBase, 'Content-Type': 'application/json' },
       status: 500,
     });
   }
