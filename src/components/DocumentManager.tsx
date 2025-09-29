@@ -19,7 +19,7 @@ const formatFileSize = (bytes: number, decimals = 2) => {
 };
 
 interface DocumentManagerProps {
-  onDocumentSelect: (documentName: string) => void;
+  onDocumentSelect: (documentName: string | null) => void;
 }
 
 const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
@@ -110,18 +110,21 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
   const handleDelete = async (fileName: string) => {
     if (!user) return;
     
-    const toastId = showLoading('Deleting file...');
-    const filePath = `${user.id}/${fileName}`;
-    const { error } = await supabase.storage.from('documents').remove([filePath]);
+    const toastId = showLoading('Deleting document and its data...');
+    
+    const { error } = await supabase.functions.invoke('delete-document', {
+      body: { documentName: fileName },
+    });
     
     dismissToast(toastId);
 
     if (error) {
-      showError(`Failed to delete file: ${error.message}`);
-      console.error('Error deleting file:', error);
+      showError(`Failed to delete document: ${error.message}`);
+      console.error('Error deleting document:', error);
     } else {
-      showSuccess('File deleted successfully.');
+      showSuccess('Document deleted successfully.');
       setFiles(files.filter(file => file.name !== fileName));
+      onDocumentSelect(null); // Deselect the document in the chat
     }
   };
 
