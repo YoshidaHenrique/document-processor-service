@@ -23,7 +23,7 @@ interface DocumentManagerProps {
 }
 
 const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
-  const { user } = useSession();
+  const { user, session } = useSession();
   const [files, setFiles] = useState<FileObject[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -86,21 +86,35 @@ const DocumentManager = ({ onDocumentSelect }: DocumentManagerProps) => {
       showSuccess('File uploaded successfully! Now processing...');
       fetchFiles();
 
+      // Invoke the edge function to process the document.
+      // Include the current session token as Authorization so the function can validate the user.
       const processToastId = showLoading('Processing document for AI...');
-      const { error: functionError } = await supabase.functions.invoke('process-document', {
-        body: { filePath, documentName: selectedFile.name },
-      });
-      
-      dismissToast(processToastId);
-      setIsUploading(false);
+      try {
+        const { error: functionError } = await supabase.functions.invoke('process-document', {
+          // ensure the function receives a JSON body and the Authorization header
+          body: JSON.stringify({ filePath, documentName: selectedFile.name }),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session?.access_token ?? ''}`,
+          },
+        });
 
-      if (functionError) {
-        showError(`Processing failed: ${functionError.message}`);
-        console.error('Error invoking function:', functionError);
-      } else {
-        showSuccess('Document is ready for chat!');
+        dismissToast(processToastId);
+        setIsUploading(false);
+
+        if (functionError) {
+          showError(`Processing failed: ${functionError.message}`);
+          console.error('Error invoking function:', functionError);
+        } else {
+          showSuccess('Document is ready for chat!');
+        }
+      } catch (err: any) {
+        dismissToast(processToastId);
+        setIsUploading(false);
+        showError(err?.message || 'Processing failed: Failed to send a request to the Edge Function');
+        console.error('Unexpected error invoking process-document:', err);
       }
-      
+
       setSelectedFile(null);
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
       if(fileInput) fileInput.value = "";

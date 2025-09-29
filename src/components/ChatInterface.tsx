@@ -7,6 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Send, Bot, User, Loader2 } from 'lucide-react';
 import { showError } from '@/utils/toast';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/contexts/SessionContext';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -18,6 +19,7 @@ interface ChatInterfaceProps {
 }
 
 const ChatInterface = ({ documentName }: ChatInterfaceProps) => {
+  const { session } = useSession();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -56,16 +58,23 @@ const ChatInterface = ({ documentName }: ChatInterfaceProps) => {
 
     try {
       const { data, error } = await supabase.functions.invoke('ask-document', {
-        body: { query: input, documentName },
+        body: JSON.stringify({ query: input, documentName }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
       });
 
       if (error) throw error;
 
-      const assistantMessage: Message = { role: 'assistant', content: data.answer };
+      // data should be an object with answer (edge function returns JSON)
+      const answer = (data && (data as any).answer) || (data && (data as any).body) || 'No answer returned';
+      const assistantMessage: Message = { role: 'assistant', content: answer };
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (err: any) {
       showError(err.message || 'Failed to get an answer. Please try again.');
       setMessages((prev) => prev.slice(0, -1));
+      console.error('ask-document invocation error:', err);
     } finally {
       setIsLoading(false);
     }
