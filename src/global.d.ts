@@ -22,7 +22,7 @@ declare module "https://deno.land/std@0.190.0/http/server.ts" {
 }
 
 /* supabase client from esm.sh (edge function usage) */
-declare module "https://esm.sh/@supabase/supabase-js@2" {
+declare module "https://esm.sh/@supabase/supabase-js@*" {
   export function createClient(...args: any[]): any;
   export type SupabaseClient = any;
   export default any;
