@@ -1,4 +1,3 @@
-/// <reference types="https://esm.sh/v135/@supabase/functions-js@2.4.1/src/edge-runtime.d.ts" />
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -69,8 +68,8 @@ serve(async (req) => {
     // 2. Busca os trechos de documento relevantes
     const { data: chunks, error: matchError } = await supabaseClient.rpc('match_document_chunks', {
       query_embedding: queryEmbedding,
-      match_threshold: 0.5, // Lowered threshold for a broader search
-      match_count: 7,       // Increased count for more context
+      match_threshold: 0.5,
+      match_count: 7,
       p_document_name: documentName
     });
 
@@ -100,7 +99,7 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "gpt-4.1-mini",
         messages: [{ role: "user", content: prompt }],
         temperature: 0.2,
       }),
