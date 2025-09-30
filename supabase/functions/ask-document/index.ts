@@ -68,8 +68,8 @@ serve(async (req) => {
     // 2. Busca os trechos de documento relevantes
     const { data: chunks, error: matchError } = await supabaseClient.rpc('match_document_chunks', {
       query_embedding: queryEmbedding,
-      match_threshold: 0.5,
-      match_count: 7,
+      match_threshold: 0.8,
+      match_count: 3,
       p_document_name: documentName
     });
 
