@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 from supabase import create_client, Client
 from openai import OpenAI
+from langchain.text_splitter import RecursiveCharacterTextSplitter
 
 # --- Configuração Inicial ---
 app = FastAPI()
@@ -23,18 +24,6 @@ class DocumentPayload(BaseModel):
     filePath: str
     documentName: str
 
-# --- Funções Auxiliares ---
-def split_text(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
-    if chunk_overlap >= chunk_size:
-        raise ValueError("chunkOverlap must be smaller than chunkSize")
-    chunks = []
-    i = 0
-    while i < len(text):
-        end = i + chunk_size
-        chunks.append(text[i:end])
-        i += chunk_size - chunk_overlap
-    return chunks
-
 # --- Rota Principal da API ---
 @app.post("/api/process-document")
 async def process_document(payload: DocumentPayload, request: Request):
@@ -47,7 +36,6 @@ async def process_document(payload: DocumentPayload, request: Request):
         if not auth_header:
             raise HTTPException(status_code=401, detail="Authorization header missing")
         
-        # Autentica o usuário para obter o ID
         user_response = supabase.auth.get_user(auth_header.split(" ")[1])
         user = user_response.user
         if not user:
@@ -75,8 +63,14 @@ async def process_document(payload: DocumentPayload, request: Request):
         else:
             raise HTTPException(status_code=400, detail=f"Unsupported file type: {document_extension}")
 
-        # 4. Dividir o texto em chunks
-        chunks = split_text(file_content_text, 500, 50)
+        # 4. Dividir o texto em chunks com Langchain (NOVA LÓGICA)
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=450,
+            chunk_overlap=50,
+            length_function=len,
+            is_separator_regex=False,
+        )
+        chunks = text_splitter.split_text(file_content_text)
 
         # 5. Gerar Embeddings com OpenAI
         embedding_response = openai_client.embeddings.create(
